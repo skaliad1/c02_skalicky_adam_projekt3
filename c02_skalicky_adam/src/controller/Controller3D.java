@@ -6,6 +6,7 @@ import renderer.Renderer;
 import solid.Cone;
 import solid.Cube;
 import solid.Solid;
+import solid.Sphere;
 import transforms.*;
 import view.Panel;
 
@@ -22,6 +23,7 @@ public class Controller3D {
 
     private Solid cube;
     private Solid cone;
+    private Solid sphere;
 
     private Camera camera;
     private Mat4 proj;
@@ -35,6 +37,11 @@ public class Controller3D {
     private double coneTx = 1.6, coneTy = 0.0, coneTz = 0.0;
     private double coneRx = 0.0, coneRy = 0.0, coneRz = 0.0;
     private double coneScale = 0.6;
+
+    // Parametry modelové transformace pro kouli
+    private double sphereTx = -1.6, sphereTy = 0.0, sphereTz = 0.0;
+    private double sphereRx = 0.0, sphereRy = 0.0, sphereRz = 0.0;
+    private double sphereScale = 0.7;
 
     public Controller3D(Panel panel) {
         this.panel = panel;
@@ -63,9 +70,11 @@ public class Controller3D {
 
         cube = new Cube();
         cone = new Cone(16, 0.8, 1.6, Color.CYAN);
+        sphere = new Sphere(12, 18, 1.0, Color.ORANGE);
 
         updateCubeModel();
         updateConeModel();
+        updateSphereModel();
 
         initListeners();
         drawScene();
@@ -85,6 +94,14 @@ public class Controller3D {
         Mat4 trans = new Mat4Transl(coneTx, coneTy, coneTz);
 
         cone.setModel(s.mul(rot).mul(trans));
+    }
+
+    private void updateSphereModel() {
+        Mat4 s = new Mat4Scale(sphereScale, sphereScale, sphereScale);
+        Mat4 rot = new Mat4RotXYZ(sphereRx, sphereRy, sphereRz);
+        Mat4 trans = new Mat4Transl(sphereTx, sphereTy, sphereTz);
+
+        sphere.setModel(s.mul(rot).mul(trans));
     }
 
     private void initListeners() {
@@ -127,6 +144,7 @@ public class Controller3D {
         renderer.setView(camera.getViewMatrix());
         renderer.render(cube);
         renderer.render(cone);
+        renderer.render(sphere);
         panel.repaint();
     }
 }
