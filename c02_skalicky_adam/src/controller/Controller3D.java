@@ -3,11 +3,13 @@ package controller;
 import rasterize.LineRasterizer;
 import rasterize.LineRasterizerGraphics;
 import renderer.Renderer;
+import solid.Cone;
 import solid.Cube;
 import solid.Solid;
 import transforms.*;
 import view.Panel;
 
+import java.awt.Color;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
@@ -19,6 +21,7 @@ public class Controller3D {
     private Renderer renderer;
 
     private Solid cube;
+    private Solid cone;
 
     private Camera camera;
     private Mat4 proj;
@@ -27,6 +30,11 @@ public class Controller3D {
     private double tx = 0.0, ty = 0.0, tz = 0.0;
     private double rx = 0.0, ry = 0.0, rz = 0.0;
     private double scale = 0.5;
+
+    // Parametry modelové transformace pro kužel
+    private double coneTx = 1.6, coneTy = 0.0, coneTz = 0.0;
+    private double coneRx = 0.0, coneRy = 0.0, coneRz = 0.0;
+    private double coneScale = 0.6;
 
     public Controller3D(Panel panel) {
         this.panel = panel;
@@ -54,7 +62,10 @@ public class Controller3D {
         );
 
         cube = new Cube();
+        cone = new Cone(16, 0.8, 1.6, Color.CYAN);
+
         updateCubeModel();
+        updateConeModel();
 
         initListeners();
         drawScene();
@@ -66,6 +77,14 @@ public class Controller3D {
         Mat4 trans = new Mat4Transl(tx, ty, tz);
 
         cube.setModel(s.mul(rot).mul(trans));
+    }
+
+    private void updateConeModel() {
+        Mat4 s = new Mat4Scale(coneScale, coneScale, coneScale);
+        Mat4 rot = new Mat4RotXYZ(coneRx, coneRy, coneRz);
+        Mat4 trans = new Mat4Transl(coneTx, coneTy, coneTz);
+
+        cone.setModel(s.mul(rot).mul(trans));
     }
 
     private void initListeners() {
@@ -107,6 +126,7 @@ public class Controller3D {
         panel.getRaster().clear();
         renderer.setView(camera.getViewMatrix());
         renderer.render(cube);
+        renderer.render(cone);
         panel.repaint();
     }
 }
