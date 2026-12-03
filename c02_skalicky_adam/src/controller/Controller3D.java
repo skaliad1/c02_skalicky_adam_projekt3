@@ -1,0 +1,112 @@
+package controller;
+
+import rasterize.LineRasterizer;
+import rasterize.LineRasterizerGraphics;
+import renderer.Renderer;
+import solid.Cube;
+import solid.Solid;
+import transforms.*;
+import view.Panel;
+
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+
+public class Controller3D {
+    private final Panel panel;
+    private LineRasterizer lineRasterizer;
+    private Renderer renderer;
+
+    private Solid cube;
+
+    private Camera camera;
+    private Mat4 proj;
+
+    // Parametry modelové transformace pro krychli
+    private double tx = 0.0, ty = 0.0, tz = 0.0;
+    private double rx = 0.0, ry = 0.0, rz = 0.0;
+    private double scale = 0.5;
+
+    public Controller3D(Panel panel) {
+        this.panel = panel;
+
+        camera = new Camera()
+                .withPosition(new Vec3D(0.2, -3.5, 1.5))
+                .withAzimuth(Math.toRadians(90))
+                .withZenith(Math.toRadians(-20))
+                .withFirstPerson(true);
+
+        proj = new Mat4PerspRH(
+                Math.toRadians(90),
+                panel.getRaster().getHeight() / (double) panel.getRaster().getWidth(),
+                0.1,
+                100
+        );
+
+        lineRasterizer = new LineRasterizerGraphics(panel.getRaster());
+        renderer = new Renderer(
+                panel.getRaster().getWidth(),
+                panel.getRaster().getHeight(),
+                lineRasterizer,
+                camera.getViewMatrix(),
+                proj
+        );
+
+        cube = new Cube();
+        updateCubeModel();
+
+        initListeners();
+        drawScene();
+    }
+
+    private void updateCubeModel() {
+        Mat4 s = new Mat4Scale(scale, scale, scale);
+        Mat4 rot = new Mat4RotXYZ(rx, ry, rz);
+        Mat4 trans = new Mat4Transl(tx, ty, tz);
+
+        cube.setModel(s.mul(rot).mul(trans));
+    }
+
+    private void initListeners() {
+        panel.setFocusable(true);
+        panel.requestFocusInWindow();
+
+        panel.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent e) {
+                panel.requestFocusInWindow();
+            }
+        });
+
+        panel.addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent e) {
+                double camMoveStep = 0.2;
+                double camRotStep = Math.toRadians(5);
+
+                switch (e.getKeyCode()) {
+                    case KeyEvent.VK_W -> camera = camera.forward(camMoveStep);
+                    case KeyEvent.VK_S -> camera = camera.backward(camMoveStep);
+                    case KeyEvent.VK_A -> camera = camera.left(camMoveStep);
+                    case KeyEvent.VK_D -> camera = camera.right(camMoveStep);
+
+                    case KeyEvent.VK_Q -> camera = camera.addAzimuth(camRotStep);
+                    case KeyEvent.VK_E -> camera = camera.addAzimuth(-camRotStep);
+
+                    case KeyEvent.VK_SHIFT -> camera = camera.up(camMoveStep);
+                    case KeyEvent.VK_CONTROL -> camera = camera.down(camMoveStep);
+                }
+
+                drawScene();
+            }
+        });
+    }
+
+    private void drawScene() {
+        panel.getRaster().clear();
+        renderer.setView(camera.getViewMatrix());
+        renderer.render(cube);
+        panel.repaint();
+    }
+}

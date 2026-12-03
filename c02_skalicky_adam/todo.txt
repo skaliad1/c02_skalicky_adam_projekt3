@@ -1,0 +1,10 @@
+OK 1) Definovat těleso (solid) - Model space
+    OK 2) Modelovací tranformaci = Model space -> World space - M
+    OK 3) Kamera
+    OK 4) Pohledovou transformace = World space -> view space - V
+    OK 5) Projekce
+    OK 6) View space -> Clip space - P
+    7) Ořezání
+    8) Dehomogenizace
+    9) Tranformaci do okna obrazovky
+10) Rasterizace

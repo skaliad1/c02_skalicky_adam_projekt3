@@ -1,0 +1,76 @@
+package renderer;
+
+import rasterize.LineRasterizer;
+import solid.Solid;
+import transforms.Mat4;
+import transforms.Point3D;
+import transforms.Vec3D;
+
+import java.util.Optional;
+
+public class Renderer {
+    private int width, height;
+    private LineRasterizer lineRasterizer;
+
+    private Mat4 view, proj;
+
+    public Renderer(int width, int height, LineRasterizer lineRasterizer, Mat4 view, Mat4 proj) {
+        this.width = width;
+        this.height = height;
+        this.lineRasterizer = lineRasterizer;
+        this.view = view;
+        this.proj = proj;
+    }
+
+    public void render(Solid solid) {
+        Mat4 mvp = solid.getModel().mul(view).mul(proj);
+
+        for (int i = 0; i < solid.getIb().size() - 1; i += 2) {
+            int indexA = solid.getIb().get(i);
+            int indexB = solid.getIb().get(i + 1);
+
+            Point3D pA = solid.getVb().get(indexA).mul(mvp);
+            Point3D pB = solid.getVb().get(indexB).mul(mvp);
+
+            // TODO: ořezání zobrazovacím objemem
+
+            Optional<Vec3D> vAOpt = dehomogenize(pA);
+            Optional<Vec3D> vBOpt = dehomogenize(pB);
+            if (vAOpt.isEmpty() || vBOpt.isEmpty()) {
+                continue;
+            }
+
+            Vec3D vA = toScreen(vAOpt.get());
+            Vec3D vB = toScreen(vBOpt.get());
+
+            lineRasterizer.rasterize(
+                    (int) Math.round(vA.getX()),
+                    (int) Math.round(vA.getY()),
+                    (int) Math.round(vB.getX()),
+                    (int) Math.round(vB.getY())
+            );
+        }
+    }
+
+    private Optional<Vec3D> dehomogenize(Point3D p) {
+        double w = p.getW();
+        if (Math.abs(w) < 1e-6) {
+            return Optional.empty();
+        }
+        return Optional.of(new Point3D(p.getX() / w, p.getY() / w, p.getZ() / w).ignoreW());
+    }
+
+    private Vec3D toScreen(Vec3D ndc) {
+        double x = (ndc.getX() + 1.0) * 0.5 * width;
+        double y = (1.0 - ndc.getY()) * 0.5 * height;
+        return new Vec3D(x, y, ndc.getZ());
+    }
+
+    public void setView(Mat4 view) {
+        this.view = view;
+    }
+
+    public void setProj(Mat4 proj) {
+        this.proj = proj;
+    }
+}
