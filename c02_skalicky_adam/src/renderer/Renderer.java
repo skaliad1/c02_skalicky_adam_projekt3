@@ -24,6 +24,7 @@ public class Renderer {
 
     public void render(Solid solid) {
         Mat4 mvp = solid.getModel().mul(view).mul(proj);
+        lineRasterizer.setColor(solid.getActiveColor());
 
         for (int i = 0; i < solid.getIb().size() - 1; i += 2) {
             int indexA = solid.getIb().get(i);
