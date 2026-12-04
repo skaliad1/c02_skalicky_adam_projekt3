@@ -3,6 +3,7 @@ package transform;
 import solid.Solid;
 import transforms.*;
 
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -11,10 +12,6 @@ public class SolidTransform {
     private final SolidTranslation translation = new SolidTranslation();
     private final SolidRotation rotation = new SolidRotation();
     private final SolidScale scale = new SolidScale();
-
-    public void register(Solid solid, Mat4 baseModel, Vec3D initialTranslation) {
-        register(solid, baseModel, initialTranslation, new Vec3D(1.0, 1.0, 1.0));
-    }
 
     public void register(Solid solid, Mat4 baseModel, Vec3D initialTranslation, Vec3D initialScale) {
         baseModels.put(solid, baseModel != null ? baseModel : new Mat4Identity());
@@ -32,6 +29,15 @@ public class SolidTransform {
         apply(solid);
     }
 
+    public void translateAll(Collection<Solid> solids, double dx, double dy, double dz) {
+        if (solids == null) {
+            return;
+        }
+        for (Solid solid : solids) {
+            translate(solid, dx, dy, dz);
+        }
+    }
+
     public void rotate(Solid solid, double rotX, double rotY, double rotZ) {
         if (solid == null) {
             return;
@@ -40,12 +46,30 @@ public class SolidTransform {
         apply(solid);
     }
 
+    public void rotateAll(Collection<Solid> solids, double rotX, double rotY, double rotZ) {
+        if (solids == null) {
+            return;
+        }
+        for (Solid solid : solids) {
+            rotate(solid, rotX, rotY, rotZ);
+        }
+    }
+
     public void scaleByFactor(Solid solid, double factorX, double factorY, double factorZ) {
         if (solid == null) {
             return;
         }
         scale.scaleByFactor(solid, factorX, factorY, factorZ);
         apply(solid);
+    }
+
+    public void scaleAllByFactor(Collection<Solid> solids, double factorX, double factorY, double factorZ) {
+        if (solids == null) {
+            return;
+        }
+        for (Solid solid : solids) {
+            scaleByFactor(solid, factorX, factorY, factorZ);
+        }
     }
 
     public void apply(Solid solid) {

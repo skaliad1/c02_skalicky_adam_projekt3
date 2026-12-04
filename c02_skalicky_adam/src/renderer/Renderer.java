@@ -6,13 +6,15 @@ import transforms.Mat4;
 import transforms.Point3D;
 import transforms.Vec3D;
 
-import java.util.Optional;
+import java.awt.geom.Point2D;
+import java.util.*;
 
 public class Renderer {
     private int width, height;
     private LineRasterizer lineRasterizer;
 
     private Mat4 view, proj;
+    private final Map<Solid, List<Point2D>> solidScreenPoints = new HashMap<>();
 
     public Renderer(int width, int height, LineRasterizer lineRasterizer, Mat4 view, Mat4 proj) {
         this.width = width;
@@ -22,9 +24,25 @@ public class Renderer {
         this.proj = proj;
     }
 
+    public List<Point2D> getScreenPoints(Solid solid) {
+        return solidScreenPoints.getOrDefault(solid, Collections.emptyList());
+    }
+
     public void render(Solid solid) {
         Mat4 mvp = solid.getModel().mul(view).mul(proj);
         lineRasterizer.setColor(solid.getActiveColor());
+
+        List<Point3D> vertices = solid.getVb();
+        List<Point2D> screenPts = new ArrayList<>(vertices.size());
+
+        for (Point3D v : vertices) {
+            Point3D clip = v.mul(mvp);
+            dehomogenize(clip).ifPresent(ndc -> {
+                Vec3D scr = toScreen(ndc);
+                screenPts.add(new Point2D.Double(scr.getX(), scr.getY()));
+            });
+        }
+        solidScreenPoints.put(solid, screenPts);
 
         for (int i = 0; i < solid.getIb().size() - 1; i += 2) {
             int indexA = solid.getIb().get(i);

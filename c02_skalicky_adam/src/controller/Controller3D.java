@@ -16,10 +16,13 @@ import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.List;
 
 public class Controller3D {
+    private static final double PICK_MAX_DISTANCE_PX = 45.0;
+
     private final Panel panel;
     private LineRasterizer lineRasterizer;
     private Renderer renderer;
@@ -27,6 +30,7 @@ public class Controller3D {
     private final List<Solid> solids = new ArrayList<>();
     private final SolidTransform solidTransform = new SolidTransform();
     private int activeIndex = 0;
+    private boolean globalMode = false;
 
     private Camera camera;
     private Mat4 proj;
@@ -70,7 +74,7 @@ public class Controller3D {
         registerSolid(cube, new Mat4Identity(), new Vec3D(0.0, 0.0, 0.0), new Vec3D(0.5, 0.5, 0.5));
         registerSolid(cone, new Mat4Identity(), new Vec3D(1.8, 0.0, 0.0), new Vec3D(0.6, 0.6, 0.6));
 
-        setActiveSolid(0);
+        setLocalActiveSolid(0);
     }
 
     private void registerSolid(Solid solid, Mat4 baseTransform, Vec3D initialTranslation, Vec3D initialScale) {
@@ -78,13 +82,26 @@ public class Controller3D {
         solidTransform.register(solid, baseTransform, initialTranslation, initialScale);
     }
 
-    private void setActiveSolid(int index) {
+    private void setLocalActiveSolid(int index) {
         if (solids.isEmpty()) {
             return;
         }
+        globalMode = false;
         activeIndex = Math.floorMod(index, solids.size());
+        updateSelectionHighlights();
+    }
+
+    private void toggleGlobalMode() {
+        if (solids.isEmpty()) {
+            return;
+        }
+        globalMode = !globalMode;
+        updateSelectionHighlights();
+    }
+
+    private void updateSelectionHighlights() {
         for (int i = 0; i < solids.size(); i++) {
-            solids.get(i).setSelected(i == activeIndex);
+            solids.get(i).setSelected(globalMode || i == activeIndex);
         }
     }
 
@@ -93,6 +110,51 @@ public class Controller3D {
             return null;
         }
         return solids.get(activeIndex);
+    }
+
+    private void pickSolidAt(int clickX, int clickY) {
+        int bestIndex = -1;
+        double bestDist = PICK_MAX_DISTANCE_PX;
+
+        for (int i = 0; i < solids.size(); i++) {
+            Solid solid = solids.get(i);
+            List<Point2D> pts = renderer.getScreenPoints(solid);
+            for (Point2D pt : pts) {
+                double dist = pt.distance(clickX, clickY);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    bestIndex = i;
+                }
+            }
+        }
+
+        if (bestIndex != -1) {
+            setLocalActiveSolid(bestIndex);
+        }
+    }
+
+    private void applyTranslate(double dx, double dy, double dz) {
+        if (globalMode) {
+            solidTransform.translateAll(solids, dx, dy, dz);
+        } else {
+            solidTransform.translate(getActiveSolid(), dx, dy, dz);
+        }
+    }
+
+    private void applyRotate(double rotX, double rotY, double rotZ) {
+        if (globalMode) {
+            solidTransform.rotateAll(solids, rotX, rotY, rotZ);
+        } else {
+            solidTransform.rotate(getActiveSolid(), rotX, rotY, rotZ);
+        }
+    }
+
+    private void applyScale(double factorX, double factorY, double factorZ) {
+        if (globalMode) {
+            solidTransform.scaleAllByFactor(solids, factorX, factorY, factorZ);
+        } else {
+            solidTransform.scaleByFactor(getActiveSolid(), factorX, factorY, factorZ);
+        }
     }
 
     private void initListeners() {
@@ -104,6 +166,8 @@ public class Controller3D {
             @Override
             public void mousePressed(MouseEvent e) {
                 panel.requestFocusInWindow();
+                pickSolidAt(e.getX(), e.getY());
+                drawScene();
             }
         });
 
@@ -127,36 +191,36 @@ public class Controller3D {
                     case KeyEvent.VK_SHIFT -> camera = camera.up(camMoveStep);
                     case KeyEvent.VK_CONTROL -> camera = camera.down(camMoveStep);
 
-                    // Výběr aktivního tělesa
+                    // přepíná lokální / globální režim
                     case KeyEvent.VK_TAB -> {
                         e.consume();
-                        setActiveSolid(activeIndex + 1);
+                        toggleGlobalMode();
                     }
-                    case KeyEvent.VK_1 -> setActiveSolid(0);
-                    case KeyEvent.VK_2 -> setActiveSolid(1);
-                    case KeyEvent.VK_3 -> setActiveSolid(2);
+                    case KeyEvent.VK_1 -> setLocalActiveSolid(0);
+                    case KeyEvent.VK_2 -> setLocalActiveSolid(1);
+                    case KeyEvent.VK_3 -> setLocalActiveSolid(2);
 
-                    // Posunutí tělesa (X, Y, Z)
-                    case KeyEvent.VK_LEFT -> solidTransform.translate(getActiveSolid(), -moveStep, 0.0, 0.0);
-                    case KeyEvent.VK_RIGHT -> solidTransform.translate(getActiveSolid(), moveStep, 0.0, 0.0);
-                    case KeyEvent.VK_UP -> solidTransform.translate(getActiveSolid(), 0.0, moveStep, 0.0);
-                    case KeyEvent.VK_DOWN -> solidTransform.translate(getActiveSolid(), 0.0, -moveStep, 0.0);
-                    case KeyEvent.VK_R -> solidTransform.translate(getActiveSolid(), 0.0, 0.0, moveStep);
-                    case KeyEvent.VK_F -> solidTransform.translate(getActiveSolid(), 0.0, 0.0, -moveStep);
+                    // Posunutí (X, Y, Z)
+                    case KeyEvent.VK_LEFT -> applyTranslate(-moveStep, 0.0, 0.0);
+                    case KeyEvent.VK_RIGHT -> applyTranslate(moveStep, 0.0, 0.0);
+                    case KeyEvent.VK_UP -> applyTranslate(0.0, moveStep, 0.0);
+                    case KeyEvent.VK_DOWN -> applyTranslate(0.0, -moveStep, 0.0);
+                    case KeyEvent.VK_R -> applyTranslate(0.0, 0.0, moveStep);
+                    case KeyEvent.VK_F -> applyTranslate(0.0, 0.0, -moveStep);
 
-                    // Otočení tělesa (X: J/L, Y: I/K, Z: U/O)
-                    case KeyEvent.VK_J -> solidTransform.rotate(getActiveSolid(), rotStep, 0.0, 0.0);
-                    case KeyEvent.VK_L -> solidTransform.rotate(getActiveSolid(), -rotStep, 0.0, 0.0);
-                    case KeyEvent.VK_I -> solidTransform.rotate(getActiveSolid(), 0.0, rotStep, 0.0);
-                    case KeyEvent.VK_K -> solidTransform.rotate(getActiveSolid(), 0.0, -rotStep, 0.0);
-                    case KeyEvent.VK_U -> solidTransform.rotate(getActiveSolid(), 0.0, 0.0, rotStep);
-                    case KeyEvent.VK_O -> solidTransform.rotate(getActiveSolid(), 0.0, 0.0, -rotStep);
+                    // Otočení (X: J/L, Y: I/K, Z: U/O)
+                    case KeyEvent.VK_J -> applyRotate(rotStep, 0.0, 0.0);
+                    case KeyEvent.VK_L -> applyRotate(-rotStep, 0.0, 0.0);
+                    case KeyEvent.VK_I -> applyRotate(0.0, rotStep, 0.0);
+                    case KeyEvent.VK_K -> applyRotate(0.0, -rotStep, 0.0);
+                    case KeyEvent.VK_U -> applyRotate(0.0, 0.0, rotStep);
+                    case KeyEvent.VK_O -> applyRotate(0.0, 0.0, -rotStep);
 
-                    // Měřítko tělesa (+ / -)
+                    // Změna měřítka (+ / -)
                     case KeyEvent.VK_PLUS, KeyEvent.VK_ADD, KeyEvent.VK_EQUALS ->
-                            solidTransform.scaleByFactor(getActiveSolid(), scaleUp, scaleUp, scaleUp);
+                            applyScale(scaleUp, scaleUp, scaleUp);
                     case KeyEvent.VK_MINUS, KeyEvent.VK_SUBTRACT ->
-                            solidTransform.scaleByFactor(getActiveSolid(), scaleDown, scaleDown, scaleDown);
+                            applyScale(scaleDown, scaleDown, scaleDown);
                 }
 
                 drawScene();
