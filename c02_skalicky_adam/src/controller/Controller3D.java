@@ -5,56 +5,62 @@ import rasterize.LineRasterizerGraphics;
 import renderer.Renderer;
 import solid.Cone;
 import solid.Cube;
+import solid.Gizmo;
 import solid.Solid;
 import solid.Sphere;
-import solid.Gizmo;
 import transform.SolidTransform;
 import transforms.*;
 import view.Panel;
 
-
-
 import java.awt.Color;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
+import java.awt.event.*;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.List;
 
 public class Controller3D {
     private static final double PICK_MAX_DISTANCE_PX = 45.0;
+    private static final double MOUSE_LOOK_SENSITIVITY = 0.005;
+    private static final double MAX_ZENITH = Math.PI / 2.0 - 0.01;
 
     private final Panel panel;
-    private LineRasterizer lineRasterizer;
-    private Renderer renderer;
+    private final LineRasterizer lineRasterizer;
+    private final Renderer renderer;
 
     private final List<Solid> solids = new ArrayList<>();
     private final SolidTransform solidTransform = new SolidTransform();
+    private final Gizmo gizmo = new Gizmo(0.9);
+
     private int activeIndex = 0;
     private boolean globalMode = false;
 
     private Camera camera;
-    private Mat4 proj;
+    private double azimuth = Math.toRadians(90);
+    private double zenith = Math.toRadians(-20);
 
-    private final Gizmo gizmo = new Gizmo(0.9);
+    private final Mat4 perspProj;
+    private final Mat4 orthoProj;
+    private Mat4 proj;
+    private boolean orthoMode = false;
+
+    private int lastMouseX;
+    private int lastMouseY;
+    private boolean mouseDragging = false;
 
     public Controller3D(Panel panel) {
         this.panel = panel;
 
+        zenith = clampZenith(zenith);
         camera = new Camera()
                 .withPosition(new Vec3D(0.2, -3.5, 1.5))
-                .withAzimuth(Math.toRadians(90))
-                .withZenith(Math.toRadians(-20))
+                .withAzimuth(azimuth)
+                .withZenith(zenith)
                 .withFirstPerson(true);
 
-        proj = new Mat4PerspRH(
-                Math.toRadians(90),
-                panel.getRaster().getHeight() / (double) panel.getRaster().getWidth(),
-                0.1,
-                100
-        );
+        double aspect = panel.getRaster().getHeight() / (double) panel.getRaster().getWidth();
+        perspProj = new Mat4PerspRH(Math.toRadians(90), aspect, 0.1, 100);
+        orthoProj = new Mat4OrthoRH(5.0, 5.0 * aspect, 0.1, 100);
+        proj = perspProj;
 
         lineRasterizer = new LineRasterizerGraphics(panel.getRaster());
         renderer = new Renderer(
@@ -68,6 +74,18 @@ public class Controller3D {
         initSolids();
         initListeners();
         drawScene();
+    }
+
+    private double clampZenith(double value) {
+        return Math.max(-MAX_ZENITH, Math.min(MAX_ZENITH, value));
+    }
+
+    private void updateAngles(double deltaAzimuth, double deltaZenith) {
+        azimuth += deltaAzimuth;
+        zenith = clampZenith(zenith + deltaZenith);
+        camera = camera
+                .withAzimuth(azimuth)
+                .withZenith(zenith);
     }
 
     private void initSolids() {
@@ -102,6 +120,12 @@ public class Controller3D {
         }
         globalMode = !globalMode;
         updateSelectionHighlights();
+    }
+
+    private void toggleProjection() {
+        orthoMode = !orthoMode;
+        proj = orthoMode ? orthoProj : perspProj;
+        renderer.setProj(proj);
     }
 
     private void updateSelectionHighlights() {
@@ -171,7 +195,35 @@ public class Controller3D {
             @Override
             public void mousePressed(MouseEvent e) {
                 panel.requestFocusInWindow();
+                lastMouseX = e.getX();
+                lastMouseY = e.getY();
+                mouseDragging = true;
+
+                // Výběr tělesa kliknutím myší (lokální režim)
                 pickSolidAt(e.getX(), e.getY());
+                drawScene();
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                mouseDragging = false;
+            }
+        });
+
+        panel.addMouseMotionListener(new MouseMotionAdapter() {
+            @Override
+            public void mouseDragged(MouseEvent e) {
+                if (!mouseDragging) {
+                    return;
+                }
+                int dx = e.getX() - lastMouseX;
+                int dy = e.getY() - lastMouseY;
+                lastMouseX = e.getX();
+                lastMouseY = e.getY();
+
+                // Rozhlížení tažením myší
+                updateAngles(-dx * MOUSE_LOOK_SENSITIVITY, -dy * MOUSE_LOOK_SENSITIVITY);
+
                 drawScene();
             }
         });
@@ -187,16 +239,18 @@ public class Controller3D {
                 double scaleDown = 0.9;
 
                 switch (e.getKeyCode()) {
+                    // Pohyb a natáčení kamery (WSAD, QE, SHIFT/CTRL), přepnutí projekce (P)
                     case KeyEvent.VK_W -> camera = camera.forward(camMoveStep);
                     case KeyEvent.VK_S -> camera = camera.backward(camMoveStep);
                     case KeyEvent.VK_A -> camera = camera.left(camMoveStep);
                     case KeyEvent.VK_D -> camera = camera.right(camMoveStep);
-                    case KeyEvent.VK_Q -> camera = camera.addAzimuth(camRotStep);
-                    case KeyEvent.VK_E -> camera = camera.addAzimuth(-camRotStep);
+                    case KeyEvent.VK_Q -> updateAngles(camRotStep, 0.0);
+                    case KeyEvent.VK_E -> updateAngles(-camRotStep, 0.0);
                     case KeyEvent.VK_SHIFT -> camera = camera.up(camMoveStep);
                     case KeyEvent.VK_CONTROL -> camera = camera.down(camMoveStep);
+                    case KeyEvent.VK_P -> toggleProjection();
 
-                    // přepíná lokální / globální režim
+                    // Přepínání globální / lokální režim (TAB)
                     case KeyEvent.VK_TAB -> {
                         e.consume();
                         toggleGlobalMode();
@@ -205,7 +259,7 @@ public class Controller3D {
                     case KeyEvent.VK_2 -> setLocalActiveSolid(1);
                     case KeyEvent.VK_3 -> setLocalActiveSolid(2);
 
-                    // Posunutí (X, Y, Z)
+                    // Posun těles (šipky X/Y, R/F osa Z)
                     case KeyEvent.VK_LEFT -> applyTranslate(-moveStep, 0.0, 0.0);
                     case KeyEvent.VK_RIGHT -> applyTranslate(moveStep, 0.0, 0.0);
                     case KeyEvent.VK_UP -> applyTranslate(0.0, moveStep, 0.0);
@@ -213,7 +267,7 @@ public class Controller3D {
                     case KeyEvent.VK_R -> applyTranslate(0.0, 0.0, moveStep);
                     case KeyEvent.VK_F -> applyTranslate(0.0, 0.0, -moveStep);
 
-                    // Otočení (X: J/L, Y: I/K, Z: U/O)
+                    // Otočení těles (J/L osa X, I/K osa Y, U/O osa Z)
                     case KeyEvent.VK_J -> applyRotate(rotStep, 0.0, 0.0);
                     case KeyEvent.VK_L -> applyRotate(-rotStep, 0.0, 0.0);
                     case KeyEvent.VK_I -> applyRotate(0.0, rotStep, 0.0);
