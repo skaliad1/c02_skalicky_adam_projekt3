@@ -13,6 +13,13 @@ public class SolidTransform {
     private final SolidRotation rotation = new SolidRotation();
     private final SolidScale scale = new SolidScale();
 
+    public Vec3D getTranslation(Solid solid) {
+        if (solid == null) {
+            return new Vec3D(0.0, 0.0, 0.0);
+        }
+        return translation.get(solid);
+    }
+
     public void register(Solid solid, Mat4 baseModel, Vec3D initialTranslation, Vec3D initialScale) {
         baseModels.put(solid, baseModel != null ? baseModel : new Mat4Identity());
         translation.set(solid, initialTranslation);

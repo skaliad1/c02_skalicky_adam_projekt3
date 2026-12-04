@@ -7,9 +7,12 @@ import solid.Cone;
 import solid.Cube;
 import solid.Solid;
 import solid.Sphere;
+import solid.Gizmo;
 import transform.SolidTransform;
 import transforms.*;
 import view.Panel;
+
+
 
 import java.awt.Color;
 import java.awt.event.KeyAdapter;
@@ -34,6 +37,8 @@ public class Controller3D {
 
     private Camera camera;
     private Mat4 proj;
+
+    private final Gizmo gizmo = new Gizmo(0.9);
 
     public Controller3D(Panel panel) {
         this.panel = panel;
@@ -231,9 +236,28 @@ public class Controller3D {
     private void drawScene() {
         panel.getRaster().clear();
         renderer.setView(camera.getViewMatrix());
+
         for (Solid solid : solids) {
             renderer.render(solid);
         }
+
+        if (globalMode) {
+            for (Solid solid : solids) {
+                renderGizmoAtSolid(solid);
+            }
+        } else {
+            renderGizmoAtSolid(getActiveSolid());
+        }
+
         panel.repaint();
+    }
+
+    private void renderGizmoAtSolid(Solid target) {
+        if (target == null) {
+            return;
+        }
+        Vec3D center = solidTransform.getTranslation(target);
+        Mat4 gizmoModel = new Mat4Transl(center.getX(), center.getY(), center.getZ());
+        renderer.renderGizmo(gizmo, gizmoModel);
     }
 }

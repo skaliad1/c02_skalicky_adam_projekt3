@@ -1,11 +1,13 @@
 package renderer;
 
 import rasterize.LineRasterizer;
+import solid.Gizmo;
 import solid.Solid;
 import transforms.Mat4;
 import transforms.Point3D;
 import transforms.Vec3D;
 
+import java.awt.Color;
 import java.awt.geom.Point2D;
 import java.util.*;
 
@@ -22,6 +24,54 @@ public class Renderer {
         this.lineRasterizer = lineRasterizer;
         this.view = view;
         this.proj = proj;
+    }
+
+    public void renderGizmo(Gizmo gizmo, Mat4 gizmoModel) {
+        if (gizmo == null || gizmoModel == null) {
+            return;
+        }
+
+        Mat4 mvp = gizmoModel.mul(view).mul(proj);
+        List<Point3D> vertices = gizmo.getVb();
+        List<Integer> ib = gizmo.getIb();
+        List<Color> colors = gizmo.getAxisColors();
+
+        int segmentIndex = 0;
+        for (int i = 0; i < ib.size() - 1; i += 2) {
+            int indexA = ib.get(i);
+            int indexB = ib.get(i + 1);
+
+            if (indexA < 0 || indexB < 0 || indexA >= vertices.size() || indexB >= vertices.size()) {
+                segmentIndex++;
+                continue;
+            }
+
+            int axisIndex = segmentIndex / 3;
+            Color axisColor = axisIndex < colors.size() ? colors.get(axisIndex) : Color.WHITE;
+            lineRasterizer.setColor(axisColor);
+
+            Point3D pA = vertices.get(indexA).mul(mvp);
+            Point3D pB = vertices.get(indexB).mul(mvp);
+
+            Optional<Vec3D> vAOpt = dehomogenize(pA);
+            Optional<Vec3D> vBOpt = dehomogenize(pB);
+            if (vAOpt.isEmpty() || vBOpt.isEmpty()) {
+                segmentIndex++;
+                continue;
+            }
+
+            Vec3D vA = toScreen(vAOpt.get());
+            Vec3D vB = toScreen(vBOpt.get());
+
+            lineRasterizer.rasterize(
+                    (int) Math.round(vA.getX()),
+                    (int) Math.round(vA.getY()),
+                    (int) Math.round(vB.getX()),
+                    (int) Math.round(vB.getY())
+            );
+
+            segmentIndex++;
+        }
     }
 
     public List<Point2D> getScreenPoints(Solid solid) {
