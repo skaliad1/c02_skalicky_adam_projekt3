@@ -30,6 +30,7 @@ public class Controller3D {
     private final List<Solid> solids = new ArrayList<>();
     private final SolidTransform solidTransform = new SolidTransform();
     private final Gizmo gizmo = new Gizmo(0.9);
+    private final Gizmo originAxes = new Gizmo(1.5);
 
     private int activeIndex = 0;
     private boolean globalMode = false;
@@ -290,6 +291,9 @@ public class Controller3D {
     private void drawScene() {
         panel.getRaster().clear();
         renderer.setView(camera.getViewMatrix());
+
+        // Osy souřadnicového systému v počátku (0, 0, 0)
+        renderer.renderGizmo(originAxes, new Mat4Identity());
 
         for (Solid solid : solids) {
             renderer.render(solid);
