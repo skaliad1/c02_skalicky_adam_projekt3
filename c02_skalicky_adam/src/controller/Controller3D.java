@@ -5,6 +5,7 @@ import rasterize.LineRasterizerGraphics;
 import renderer.Renderer;
 import solid.Cone;
 import solid.Cube;
+import solid.Curve;
 import solid.Gizmo;
 import solid.Solid;
 import solid.Sphere;
@@ -19,9 +20,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class Controller3D {
+    private enum ControlMode {
+        TRANSFORM("TRANSFORM - šipky posouvají tělesa (XY)"),
+        CURVE("CURVE - šipky mění křivku (X: periody, Y: amplituda)");
+
+        private final String label;
+
+        ControlMode(String label) {
+            this.label = label;
+        }
+    }
+
     private static final double PICK_MAX_DISTANCE_PX = 45.0;
     private static final double MOUSE_LOOK_SENSITIVITY = 0.005;
     private static final double MAX_ZENITH = Math.PI / 2.0 - 0.01;
+    private static final double AMPLITUDE_STEP = 0.1;
 
     private final Panel panel;
     private final LineRasterizer lineRasterizer;
@@ -31,7 +44,10 @@ public class Controller3D {
     private final SolidTransform solidTransform = new SolidTransform();
     private final Gizmo gizmo = new Gizmo(0.9);
     private final Gizmo originAxes = new Gizmo(1.5);
+    private Curve curve;
+    private int curveIndex = -1;
 
+    private ControlMode mode = ControlMode.TRANSFORM;
     private int activeIndex = 0;
     private boolean globalMode = false;
 
@@ -74,7 +90,21 @@ public class Controller3D {
 
         initSolids();
         initListeners();
+        logMode();
         drawScene();
+    }
+
+    private void cycleMode() {
+        ControlMode[] values = ControlMode.values();
+        mode = values[(mode.ordinal() + 1) % values.length];
+        if (mode == ControlMode.CURVE && curveIndex != -1) {
+            setLocalActiveSolid(curveIndex);
+        }
+        logMode();
+    }
+
+    private void logMode() {
+        System.out.println("Aktivní mod: " + mode.label);
     }
 
     private double clampZenith(double value) {
@@ -93,10 +123,13 @@ public class Controller3D {
         Solid sphere = new Sphere(12, 18, 1.0, Color.WHITE);
         Solid cube = new Cube();
         Solid cone = new Cone(16, 0.8, 1.6, Color.WHITE);
+        curve = new Curve(2, 0.5, 2.2, 80, Color.CYAN);
 
         registerSolid(sphere, new Mat4Identity(), new Vec3D(-1.8, 0.0, 0.0), new Vec3D(0.7, 0.7, 0.7));
         registerSolid(cube, new Mat4Identity(), new Vec3D(0.0, 0.0, 0.0), new Vec3D(0.5, 0.5, 0.5));
         registerSolid(cone, new Mat4Identity(), new Vec3D(1.8, 0.0, 0.0), new Vec3D(0.6, 0.6, 0.6));
+        curveIndex = solids.size();
+        registerSolid(curve, new Mat4Identity(), new Vec3D(0.0, 0.0, 1.2), new Vec3D(1.0, 1.0, 1.0));
 
         setLocalActiveSolid(0);
     }
@@ -200,7 +233,6 @@ public class Controller3D {
                 lastMouseY = e.getY();
                 mouseDragging = true;
 
-                // Výběr tělesa kliknutím myší (lokální režim)
                 pickSolidAt(e.getX(), e.getY());
                 drawScene();
             }
@@ -222,9 +254,7 @@ public class Controller3D {
                 lastMouseX = e.getX();
                 lastMouseY = e.getY();
 
-                // Rozhlížení tažením myší
                 updateAngles(-dx * MOUSE_LOOK_SENSITIVITY, -dy * MOUSE_LOOK_SENSITIVITY);
-
                 drawScene();
             }
         });
@@ -239,8 +269,9 @@ public class Controller3D {
                 double scaleUp = 1.1;
                 double scaleDown = 0.9;
 
-                switch (e.getKeyCode()) {
-                    // Pohyb a natáčení kamery (WSAD, QE, SHIFT/CTRL), přepnutí projekce (P)
+                int code = e.getKeyCode();
+
+                switch (code) {
                     case KeyEvent.VK_W -> camera = camera.forward(camMoveStep);
                     case KeyEvent.VK_S -> camera = camera.backward(camMoveStep);
                     case KeyEvent.VK_A -> camera = camera.left(camMoveStep);
@@ -250,8 +281,8 @@ public class Controller3D {
                     case KeyEvent.VK_SHIFT -> camera = camera.up(camMoveStep);
                     case KeyEvent.VK_CONTROL -> camera = camera.down(camMoveStep);
                     case KeyEvent.VK_P -> toggleProjection();
+                    case KeyEvent.VK_M -> cycleMode();
 
-                    // Přepínání globální / lokální režim (TAB)
                     case KeyEvent.VK_TAB -> {
                         e.consume();
                         toggleGlobalMode();
@@ -259,16 +290,11 @@ public class Controller3D {
                     case KeyEvent.VK_1 -> setLocalActiveSolid(0);
                     case KeyEvent.VK_2 -> setLocalActiveSolid(1);
                     case KeyEvent.VK_3 -> setLocalActiveSolid(2);
+                    case KeyEvent.VK_4 -> setLocalActiveSolid(3);
 
-                    // Posun těles (šipky X/Y, R/F osa Z)
-                    case KeyEvent.VK_LEFT -> applyTranslate(-moveStep, 0.0, 0.0);
-                    case KeyEvent.VK_RIGHT -> applyTranslate(moveStep, 0.0, 0.0);
-                    case KeyEvent.VK_UP -> applyTranslate(0.0, moveStep, 0.0);
-                    case KeyEvent.VK_DOWN -> applyTranslate(0.0, -moveStep, 0.0);
                     case KeyEvent.VK_R -> applyTranslate(0.0, 0.0, moveStep);
                     case KeyEvent.VK_F -> applyTranslate(0.0, 0.0, -moveStep);
 
-                    // Otočení těles (J/L osa X, I/K osa Y, U/O osa Z)
                     case KeyEvent.VK_J -> applyRotate(rotStep, 0.0, 0.0);
                     case KeyEvent.VK_L -> applyRotate(-rotStep, 0.0, 0.0);
                     case KeyEvent.VK_I -> applyRotate(0.0, rotStep, 0.0);
@@ -276,11 +302,29 @@ public class Controller3D {
                     case KeyEvent.VK_U -> applyRotate(0.0, 0.0, rotStep);
                     case KeyEvent.VK_O -> applyRotate(0.0, 0.0, -rotStep);
 
-                    // Změna měřítka (+ / -)
                     case KeyEvent.VK_PLUS, KeyEvent.VK_ADD, KeyEvent.VK_EQUALS ->
                             applyScale(scaleUp, scaleUp, scaleUp);
                     case KeyEvent.VK_MINUS, KeyEvent.VK_SUBTRACT ->
                             applyScale(scaleDown, scaleDown, scaleDown);
+                }
+
+                switch (mode) {
+                    case TRANSFORM -> {
+                        switch (code) {
+                            case KeyEvent.VK_LEFT -> applyTranslate(-moveStep, 0.0, 0.0);
+                            case KeyEvent.VK_RIGHT -> applyTranslate(moveStep, 0.0, 0.0);
+                            case KeyEvent.VK_UP -> applyTranslate(0.0, moveStep, 0.0);
+                            case KeyEvent.VK_DOWN -> applyTranslate(0.0, -moveStep, 0.0);
+                        }
+                    }
+                    case CURVE -> {
+                        switch (code) {
+                            case KeyEvent.VK_LEFT -> curve.setPeriods(curve.getPeriods() - 1);
+                            case KeyEvent.VK_RIGHT -> curve.setPeriods(curve.getPeriods() + 1);
+                            case KeyEvent.VK_DOWN -> curve.setAmplitude(curve.getAmplitude() - AMPLITUDE_STEP);
+                            case KeyEvent.VK_UP -> curve.setAmplitude(curve.getAmplitude() + AMPLITUDE_STEP);
+                        }
+                    }
                 }
 
                 drawScene();
